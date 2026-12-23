@@ -18,6 +18,10 @@ public class MatchState {
 
     private int totalOvers;
 
+    private Integer targetRuns;
+
+    private Integer firstInningsRuns;
+
     private String striker;
 
     private String nonStriker;
