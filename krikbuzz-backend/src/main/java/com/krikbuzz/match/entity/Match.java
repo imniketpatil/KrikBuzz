@@ -35,6 +35,9 @@ public class Match {
 
     private LocalDateTime scheduledAt;
 
+    @Column(nullable = false)
+    private Integer totalOvers;
+
     private LocalDateTime startedAt;
 
     private LocalDateTime completedAt;

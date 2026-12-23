@@ -1,5 +1,6 @@
 package com.krikbuzz.match.service;
 
+import com.krikbuzz.match.dto.DeliveryResponse;
 import com.krikbuzz.match.entity.Ball;
 import com.krikbuzz.match.repository.BallRepository;
 import com.krikbuzz.match.repository.MatchRepository;
@@ -24,7 +25,7 @@ public class DeliveryProcessingService {
     private final MatchStateService matchStateService;
 
     @Transactional
-    public void processDelivery(UUID matchId, DeliveryRequest request) {
+    public DeliveryResponse processDelivery(UUID matchId, DeliveryRequest request) {
 
         // 1. Acquire database lock and fetch match
         Match match = matchRepository.findByIdForUpdate(matchId)
@@ -58,8 +59,6 @@ public class DeliveryProcessingService {
                     "Delivery innings does not match current innings"
             );
         }
-
-        matchStateService.applyDelivery(matchState, request);
 
         int overNumber;
 
@@ -110,6 +109,23 @@ public class DeliveryProcessingService {
         ball.setDeliveryInOver(deliveryInOver);
 
         // 7. Save delivery in PostgreSQL
-        ballRepository.save(ball);
+        ballRepository.saveAndFlush(ball);
+
+        Ball savedBall = ballRepository.saveAndFlush(ball);
+
+        return new DeliveryResponse(
+                savedBall.getId(),
+                nextSeq,
+                request.innings(),
+                overNumber,
+                deliveryInOver,
+                request.striker(),
+                request.nonStriker(),
+                request.bowler(),
+                request.batterRuns(),
+                totalRuns,
+                legalDelivery,
+                request.isWicket()
+        );
     }
 }
