@@ -1,0 +1,23 @@
+
+package com.krikbuzz.match.repository;
+
+import com.krikbuzz.match.entity.Ball;
+import com.krikbuzz.match.entity.Match;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+
+import java.util.List;
+import java.util.UUID;
+
+@Repository
+public interface BallRepository extends JpaRepository<Ball, UUID> {
+
+    List<Ball> findByMatchIdOrderBySeqAsc(UUID matchId);
+
+    List<Ball> findByMatchIdAndSeqGreaterThanOrderBySeqAsc(
+            UUID matchId,
+            Long seq
+    );
+
+    Long countByMatchIdAndIsLegalDeliveryTrue(UUID matchId);
+}
