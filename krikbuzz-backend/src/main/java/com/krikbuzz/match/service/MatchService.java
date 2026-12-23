@@ -65,6 +65,11 @@ public class MatchService {
                 request.nonStriker()
         );
 
+        MatchState matchState =
+                matchStateManager.getMatchState(matchId);
+
+        matchState.setCurrentBowler(request.bowler());
+
         return matchRepository.save(match);
     }
 

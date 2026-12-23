@@ -32,8 +32,7 @@ public class MatchStateManager {
         matchState.setStriker(striker);
         matchState.setNonStriker(nonStriker);
 
-        MatchState existingState =
-                matchStates.putIfAbsent(matchId, matchState);
+        MatchState existingState = matchStates.putIfAbsent(matchId, matchState);
 
         if (existingState != null) {
             throw new IllegalStateException(
