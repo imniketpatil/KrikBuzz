@@ -12,20 +12,6 @@ import jakarta.validation.constraints.NotNull;
 public record DeliveryRequest(
 
         @NotNull
-        @Min(1)
-        @Max(2)
-        Integer innings,
-
-        @NotBlank
-        String striker,
-
-        @NotBlank
-        String nonStriker,
-
-        @NotBlank
-        String bowler,
-
-        @NotNull
         @Min(0)
         Integer batterRuns,
 
@@ -58,8 +44,6 @@ public record DeliveryRequest(
 
         boolean isWicket,
 
-        WicketType wicketType,
-
-        String dismissedBatter
+        WicketType wicketType
 
 ) {}

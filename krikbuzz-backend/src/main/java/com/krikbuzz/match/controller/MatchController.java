@@ -1,10 +1,10 @@
 package com.krikbuzz.match.controller;
 
-import com.krikbuzz.match.dto.CreateMatchRequest;
-import com.krikbuzz.match.dto.StartMatchRequest;
-import com.krikbuzz.match.dto.TossResponse;
+import com.krikbuzz.match.dto.*;
 import com.krikbuzz.match.entity.Match;
+import com.krikbuzz.match.service.MatchResultService;
 import com.krikbuzz.match.service.MatchService;
+import com.krikbuzz.match.service.MatchSummaryService;
 import com.krikbuzz.match.service.TossService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -23,7 +23,9 @@ import java.util.UUID;
 public class MatchController {
 
     private final MatchService matchService;
-    private final TossService tossService;
+    private final MatchResultService matchResultService;
+    private final MatchSummaryService matchSummaryService;
+
 
     @PostMapping
     public ResponseEntity<Match> createMatch(
@@ -37,12 +39,9 @@ public class MatchController {
 
     @PostMapping("/{matchId}/start")
     public ResponseEntity<Match> startMatch(
-            @PathVariable UUID matchId,
-            @Valid @RequestBody StartMatchRequest request
+            @PathVariable UUID matchId
     ) {
-
-        Match match = matchService.startMatch(matchId, request);
-
+        Match match = matchService.startMatch(matchId);
         return ResponseEntity.ok(match);
     }
 
@@ -57,5 +56,23 @@ public class MatchController {
     ) {
         TossResponse response = matchService.conductToss(matchId);
         return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/{matchId}/result")
+    public ResponseEntity<MatchResultResponse> getMatchResult(
+            @PathVariable UUID matchId
+    ) {
+        return ResponseEntity.ok(
+                matchResultService.getMatchResult(matchId)
+        );
+    }
+
+    @GetMapping("/{matchId}/summary")
+    public ResponseEntity<MatchSummaryResponse> getMatchSummary(
+            @PathVariable UUID matchId
+    ) {
+        return ResponseEntity.ok(
+                matchSummaryService.getMatchSummary(matchId)
+        );
     }
 }

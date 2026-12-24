@@ -1,9 +1,11 @@
+
 package com.krikbuzz.match.simulator;
 
 import org.springframework.stereotype.Component;
 import com.krikbuzz.match.dto.DeliveryRequest;
 import com.krikbuzz.match.service.MatchState;
 import com.krikbuzz.common.enums.BoundaryType;
+import com.krikbuzz.common.enums.WicketType;
 
 import java.util.Random;
 
@@ -17,17 +19,17 @@ public class DeliveryGenerator {
         int probability = random.nextInt(100);
 
         if (probability < 30) {
-            return 0;  // Dot ball
+            return 0;
         } else if (probability < 55) {
-            return 1;  // Single
+            return 1;
         } else if (probability < 65) {
-            return 2;  // Double
+            return 2;
         } else if (probability < 67) {
-            return 3;  // Triple
+            return 3;
         } else if (probability < 82) {
-            return 4;  // Four
+            return 4;
         } else {
-            return 6;  // Six
+            return 6;
         }
     }
 
@@ -35,6 +37,7 @@ public class DeliveryGenerator {
 
         if (state.getCurrentBowler() == null ||
                 state.getCurrentBowler().isBlank()) {
+
             throw new IllegalStateException(
                     "Current bowler is not initialized"
             );
@@ -47,45 +50,65 @@ public class DeliveryGenerator {
         int noBallRuns = 0;
         int completedRuns = 0;
 
+        boolean isWicket = false;
+        WicketType wicketType = null;
+
         BoundaryType boundaryType = BoundaryType.NONE;
 
         if (outcome < 10) {
+
             // Wide
             wideRuns = 1;
 
         } else if (outcome < 15) {
+
             // No-ball
             noBallRuns = 1;
 
         } else {
-            // Normal delivery
-            batterRuns = generateRuns();
 
-            if (batterRuns == 4) {
-                boundaryType = BoundaryType.FOUR;
-            } else if (batterRuns == 6) {
-                boundaryType = BoundaryType.SIX;
+            // Normal delivery
+            if (random.nextInt(100) < 20) {
+
+                // Wicket delivery
+                isWicket = true;
+                batterRuns = 0;
+
+                WicketType[] wicketTypes = {
+                        WicketType.BOWLED,
+                        WicketType.CAUGHT,
+                        WicketType.LBW
+                };
+
+                wicketType = wicketTypes[
+                        random.nextInt(wicketTypes.length)
+                        ];
+
             } else {
-                completedRuns = batterRuns;
+
+                batterRuns = generateRuns();
+
+                if (batterRuns == 4) {
+                    boundaryType = BoundaryType.FOUR;
+                } else if (batterRuns == 6) {
+                    boundaryType = BoundaryType.SIX;
+                } else {
+                    completedRuns = batterRuns;
+                }
             }
         }
 
         return new DeliveryRequest(
-                state.getInnings(),
-                state.getStriker(),
-                state.getNonStriker(),
-                state.getCurrentBowler(),
                 batterRuns,
                 wideRuns,
                 noBallRuns,
-                0,
-                0,
-                0,
+                0,              // byeRuns
+                0,              // legByeRuns
+                0,              // penaltyRuns
                 completedRuns,
                 boundaryType,
-                false,
-                null,
-                null
+                isWicket,
+                wicketType
         );
     }
 }

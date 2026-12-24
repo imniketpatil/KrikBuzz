@@ -1,9 +1,12 @@
 
 package com.krikbuzz.match.entity;
 
+import com.krikbuzz.common.enums.MatchResultType;
 import com.krikbuzz.common.enums.MatchStatus;
+import com.krikbuzz.common.enums.SimulationStatus;
 import com.krikbuzz.common.enums.TossDecision;
 import com.krikbuzz.team.entity.Team;
+
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -42,6 +45,10 @@ public class Match {
     @Column(nullable = false)
     private Integer totalOvers;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "simulation_status", nullable = false)
+    private SimulationStatus simulationStatus = SimulationStatus.STOPPED;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "toss_winner_team_id")
     private Team tossWinner;
@@ -57,6 +64,27 @@ public class Match {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "bowling_first_team_id")
     private Team bowlingFirst;
+
+    // Currently active batting team
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "current_batting_team_id")
+    private Team currentBattingTeam;
+
+    // Currently active bowling team
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "current_bowling_team_id")
+    private Team currentBowlingTeam;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "winning_team_id")
+    private Team winningTeam;
+
+    @Enumerated(EnumType.STRING)
+    private MatchResultType resultType;
+
+    private Integer winningMargin;
+
+    private String resultDescription;
 
     private LocalDateTime startedAt;
 

@@ -4,9 +4,7 @@ package com.krikbuzz.match.service;
 import lombok.Getter;
 import lombok.Setter;
 
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 @Getter
 @Setter
@@ -32,11 +30,27 @@ public class MatchState {
 
     private String currentBowler;
 
-    private List<String> bowlingLineup = new java.util.ArrayList<>();
+    // Active batting and bowling team IDs
+    private UUID battingTeamId;
 
+    private UUID bowlingTeamId;
+
+    // Complete batting lineup
+    private List<String> battingLineup = new ArrayList<>();
+
+    // Available bowlers
+    private List<String> bowlingLineup = new ArrayList<>();
+
+    // Number of completed overs by each bowler
     private Map<String, Integer> oversBowledByBowler = new HashMap<>();
 
     private int currentBowlerOver = -1;
+
+    // Players who have already been dismissed
+    private Set<String> dismissedBatsmen = new HashSet<>();
+
+    // Next batting lineup index
+    private int nextBatterIndex = 2;
 
     public double getRunRate() {
 

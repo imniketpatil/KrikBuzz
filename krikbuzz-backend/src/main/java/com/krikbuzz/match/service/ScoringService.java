@@ -1,7 +1,6 @@
 
 package com.krikbuzz.match.service;
 
-import com.krikbuzz.common.enums.BoundaryType;
 import com.krikbuzz.match.dto.DeliveryRequest;
 import org.springframework.stereotype.Service;
 
@@ -51,7 +50,6 @@ public class ScoringService {
             );
         }
 
-
         // Byes and leg-byes cannot both be credited
         if (request.byeRuns() > 0 && request.legByeRuns() > 0) {
             throw new IllegalArgumentException(
@@ -88,20 +86,15 @@ public class ScoringService {
         }
 
         // Validate wicket information
-        if (request.isWicket()) {
-            if (request.wicketType() == null ||
-                    request.dismissedBatter() == null ||
-                    request.dismissedBatter().isBlank()) {
-
-                throw new IllegalArgumentException(
-                        "Wicket type and dismissed batter are required"
-                );
-            }
-        } else if (request.wicketType() != null ||
-                request.dismissedBatter() != null) {
-
+        if (request.isWicket() && request.wicketType() == null) {
             throw new IllegalArgumentException(
-                    "Wicket details provided without a wicket"
+                    "Wicket type is required when a wicket occurs"
+            );
+        }
+
+        if (!request.isWicket() && request.wicketType() != null) {
+            throw new IllegalArgumentException(
+                    "Wicket type provided without a wicket"
             );
         }
     }

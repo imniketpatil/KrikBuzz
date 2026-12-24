@@ -1,6 +1,7 @@
 
 package com.krikbuzz.match.service;
 
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.UUID;
@@ -8,18 +9,27 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
 @Component
+@RequiredArgsConstructor
 public class MatchStateManager {
 
     private final ConcurrentMap<UUID, MatchState> matchStates =
             new ConcurrentHashMap<>();
 
-    // Initialize state for a new match
-    public MatchState initializeMatch(
+    private final MatchStatePersistenceService persistenceService;
+
+    // Initialize a new match
+    public synchronized MatchState initializeMatch(
             UUID matchId,
             int totalOvers,
             String striker,
             String nonStriker
     ) {
+
+        if (matchStates.containsKey(matchId)) {
+            throw new IllegalStateException(
+                    "Match state already exists for: " + matchId
+            );
+        }
 
         MatchState matchState = new MatchState();
 
@@ -32,37 +42,43 @@ public class MatchStateManager {
         matchState.setStriker(striker);
         matchState.setNonStriker(nonStriker);
 
-        MatchState existingState = matchStates.putIfAbsent(matchId, matchState);
+        // Save initial state in PostgreSQL
+        persistenceService.save(matchId, matchState);
 
-        if (existingState != null) {
-            throw new IllegalStateException(
-                    "Match state already exists for: " + matchId
-            );
-        }
+        matchStates.put(matchId, matchState);
 
         return matchState;
     }
 
-    // Retrieve the state of a particular match
+    // Retrieve state, restoring it from PostgreSQL if necessary
     public MatchState getMatchState(UUID matchId) {
 
-        MatchState matchState = matchStates.get(matchId);
+        return matchStates.computeIfAbsent(matchId, id ->
+                persistenceService.restore(id)
+                        .orElseThrow(() ->
+                                new IllegalArgumentException(
+                                        "Match state not found for: " + id
+                                )
+                        )
+        );
+    }
 
-        if (matchState == null) {
-            throw new IllegalArgumentException(
-                    "Match state not found for: " + matchId
-            );
+    // Check whether state exists in memory or database
+    public boolean exists(UUID matchId) {
+
+        if (matchStates.containsKey(matchId)) {
+            return true;
         }
 
-        return matchState;
+        return persistenceService.restore(matchId)
+                .map(state -> {
+                    matchStates.putIfAbsent(matchId, state);
+                    return true;
+                })
+                .orElse(false);
     }
 
-    // Check whether a match state exists
-    public boolean exists(UUID matchId) {
-        return matchStates.containsKey(matchId);
-    }
-
-    // Remove match state
+    // Remove state from memory
     public void removeMatchState(UUID matchId) {
         matchStates.remove(matchId);
     }

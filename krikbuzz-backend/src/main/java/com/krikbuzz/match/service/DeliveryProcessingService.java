@@ -1,19 +1,21 @@
+
 package com.krikbuzz.match.service;
 
+import com.krikbuzz.common.enums.MatchStatus;
+import com.krikbuzz.match.dto.DeliveryRequest;
 import com.krikbuzz.match.dto.DeliveryResponse;
 import com.krikbuzz.match.entity.Ball;
+import com.krikbuzz.match.entity.Match;
 import com.krikbuzz.match.repository.BallRepository;
 import com.krikbuzz.match.repository.MatchRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import com.krikbuzz.common.enums.MatchStatus;
-import com.krikbuzz.match.dto.DeliveryRequest;
-import com.krikbuzz.match.entity.Match;
-import com.krikbuzz.match.service.MatchState;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class DeliveryProcessingService {
@@ -23,9 +25,16 @@ public class DeliveryProcessingService {
     private final ScoringService scoringService;
     private final MatchStateManager matchStateManager;
     private final MatchStateService matchStateService;
+    private final InningsProgressionService inningsProgressionService;
+    private final InningsTransitionService inningsTransitionService;
+    private final MatchResultService matchResultService;
+    private final MatchStatePersistenceService matchStatePersistenceService;
 
     @Transactional
-    public DeliveryResponse processDelivery(UUID matchId, DeliveryRequest request) {
+    public DeliveryResponse processDelivery(
+            UUID matchId,
+            DeliveryRequest request
+    ) {
 
         // 1. Acquire database lock and fetch match
         Match match = matchRepository.findByIdForUpdate(matchId)
@@ -41,52 +50,76 @@ public class DeliveryProcessingService {
         }
 
         // 3. Retrieve current match state
-        MatchState matchState = matchStateManager.getMatchState(matchId);
+        MatchState matchState =
+                matchStateManager.getMatchState(matchId);
 
-        // 4. Generate the next sequence number
+        // 4. Get innings and players from server-managed state
+        int currentInnings = matchState.getInnings();
+
+        String striker = matchState.getStriker();
+        String nonStriker = matchState.getNonStriker();
+        String bowler = matchState.getCurrentBowler();
+
+        // Validate player state
+        if (striker == null || nonStriker == null || bowler == null) {
+            throw new IllegalStateException(
+                    "Match player state is not properly initialized."
+            );
+        }
+
+        // 5. Prevent deliveries after innings completion
+        if (inningsProgressionService.isInningsComplete(matchState)) {
+            throw new IllegalStateException(
+                    "Cannot process delivery. Current innings is already complete."
+            );
+        }
+
+        // 6. Calculate runs and delivery legality
+        int totalRuns = scoringService.calculateTotalRuns(request);
+
+        boolean legalDelivery =
+                scoringService.isLegalDelivery(request);
+
+        // 7. Prevent deliveries beyond allotted overs
+        int maximumLegalBalls = match.getTotalOvers() * 6;
+
+        if (legalDelivery &&
+                matchState.getLegalBalls() >= maximumLegalBalls) {
+
+            throw new IllegalStateException(
+                    "Cannot process delivery. Maximum overs completed."
+            );
+        }
+
+        // 8. Generate next sequence number
         Long nextSeq = ballRepository
                 .findTopByMatch_IdOrderBySeqDesc(matchId)
                 .map(ball -> ball.getSeq() + 1)
                 .orElse(1L);
 
-        // 5. Validate delivery and calculate runs
-        int totalRuns = scoringService.calculateTotalRuns(request);
-
-        boolean legalDelivery = scoringService.isLegalDelivery(request);
-
-        if (request.innings() != matchState.getInnings()) {
-            throw new IllegalArgumentException(
-                    "Delivery innings does not match current innings"
-            );
-        }
-
-        int overNumber;
-
-        if (legalDelivery) {
-            overNumber = ((matchState.getLegalBalls() - 1) / 6) + 1;
-        } else {
-            overNumber = (matchState.getLegalBalls() / 6) + 1;
-        }
+        // 9. Calculate over and delivery number
+        int overNumber = (matchState.getLegalBalls() / 6) + 1;
 
         long deliveriesInOver =
                 ballRepository.countByMatchIdAndInningsAndOverNumber(
                         matchId,
-                        request.innings(),
+                        currentInnings,
                         overNumber
                 );
 
         int deliveryInOver = (int) deliveriesInOver + 1;
 
+        // 10. Create Ball entity
         Ball ball = new Ball();
 
         ball.setMatch(match);
         ball.setSeq(nextSeq);
+        ball.setInnings(currentInnings);
 
-        ball.setInnings(request.innings());
-
-        ball.setStriker(request.striker());
-        ball.setNonStriker(request.nonStriker());
-        ball.setBowler(request.bowler());
+        // Player information comes from MatchState
+        ball.setStriker(striker);
+        ball.setNonStriker(nonStriker);
+        ball.setBowler(bowler);
 
         ball.setBatterRuns(request.batterRuns());
         ball.setWideRuns(request.wideRuns());
@@ -103,27 +136,61 @@ public class DeliveryProcessingService {
 
         ball.setIsWicket(request.isWicket());
         ball.setWicketType(request.wicketType());
-        ball.setDismissedBatter(request.dismissedBatter());
+
+        // Current MVP wicket handling dismisses the striker
+        ball.setDismissedBatter(
+                request.isWicket() ? striker : null
+        );
 
         ball.setOverNumber(overNumber);
         ball.setDeliveryInOver(deliveryInOver);
 
-        // 7. Save delivery in PostgreSQL
-        ballRepository.saveAndFlush(ball);
-
+        // 11. Save delivery in database
         Ball savedBall = ballRepository.saveAndFlush(ball);
 
+        // 12. Update in-memory match state
         matchStateService.applyDelivery(matchState, request);
 
+        log.info(
+                "Delivery processed. Match: {}, Innings: {}, Score: {}/{}",
+                matchId,
+                currentInnings,
+                matchState.getTotalRuns(),
+                matchState.getWickets()
+        );
+
+        // 13. Automatically handle innings progression
+        if (inningsProgressionService.isInningsComplete(matchState)) {
+
+            if (currentInnings == 1) {
+
+                inningsTransitionService.startSecondInnings(
+                        match,
+                        matchState
+                );
+
+            } else if (inningsProgressionService.isMatchComplete(matchState)) {
+
+                matchResultService.calculateAndSaveResult(
+                        match,
+                        matchState
+                );
+            }
+        }
+        // 14. Persist the latest match state in PostgreSQL
+        matchStatePersistenceService.save(matchId, matchState);
+
+        // 15. Return delivery response
+        // Use the player and innings snapshot from before state updates.
         return new DeliveryResponse(
                 savedBall.getId(),
                 nextSeq,
-                request.innings(),
+                currentInnings,
                 overNumber,
                 deliveryInOver,
-                request.striker(),
-                request.nonStriker(),
-                request.bowler(),
+                striker,
+                nonStriker,
+                bowler,
                 request.batterRuns(),
                 totalRuns,
                 legalDelivery,
