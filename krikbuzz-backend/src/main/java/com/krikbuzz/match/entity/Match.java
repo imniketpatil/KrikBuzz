@@ -2,6 +2,8 @@
 package com.krikbuzz.match.entity;
 
 import com.krikbuzz.common.enums.MatchStatus;
+import com.krikbuzz.common.enums.TossDecision;
+import com.krikbuzz.team.entity.Team;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -21,11 +23,13 @@ public class Match {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @Column(nullable = false)
-    private String team1Name;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "team1_id", nullable = false)
+    private Team team1;
 
-    @Column(nullable = false)
-    private String team2Name;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "team2_id", nullable = false)
+    private Team team2;
 
     private String venue;
 
@@ -37,6 +41,22 @@ public class Match {
 
     @Column(nullable = false)
     private Integer totalOvers;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "toss_winner_team_id")
+    private Team tossWinner;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "toss_decision")
+    private TossDecision tossDecision;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "batting_first_team_id")
+    private Team battingFirst;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "bowling_first_team_id")
+    private Team bowlingFirst;
 
     private LocalDateTime startedAt;
 

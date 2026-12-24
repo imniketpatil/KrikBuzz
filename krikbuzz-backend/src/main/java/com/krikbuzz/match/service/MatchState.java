@@ -4,6 +4,10 @@ package com.krikbuzz.match.service;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
 @Getter
 @Setter
 public class MatchState {
@@ -27,6 +31,12 @@ public class MatchState {
     private String nonStriker;
 
     private String currentBowler;
+
+    private List<String> bowlingLineup = new java.util.ArrayList<>();
+
+    private Map<String, Integer> oversBowledByBowler = new HashMap<>();
+
+    private int currentBowlerOver = -1;
 
     public double getRunRate() {
 

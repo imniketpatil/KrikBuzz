@@ -1,16 +1,25 @@
 package com.krikbuzz.match.dto;
 
-import jakarta.validation.constraints.NotBlank;
+import com.krikbuzz.common.enums.TossDecision;
+import jakarta.validation.constraints.NotNull;
+
+import java.util.UUID;
 
 public record StartMatchRequest(
 
-        @NotBlank(message = "Striker is required")
-        String striker,
+        @NotNull(message = "Toss winner team is required")
+        UUID tossWinnerTeamId,
 
-        @NotBlank(message = "Non-striker is required")
-        String nonStriker,
+        @NotNull(message = "Toss decision is required")
+        TossDecision tossDecision,
 
-        @NotBlank(message = "Bowler is required")
-        String bowler
+        @NotNull(message = "Striker is required")
+        UUID strikerId,
+
+        @NotNull(message = "Non-striker is required")
+        UUID nonStrikerId,
+
+        @NotNull(message = "Bowler is required")
+        UUID bowlerId
 
 ) {}

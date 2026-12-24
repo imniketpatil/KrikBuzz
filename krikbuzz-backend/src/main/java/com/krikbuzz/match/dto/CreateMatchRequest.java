@@ -6,14 +6,15 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 public record CreateMatchRequest(
 
-        @NotBlank(message = "Team 1 name is required")
-        String team1Name,
+        @NotNull(message = "Team 1 ID is required")
+        UUID team1Id,
 
-        @NotBlank(message = "Team 2 name is required")
-        String team2Name,
+        @NotNull(message = "Team 2 ID is required")
+        UUID team2Id,
 
         @NotBlank(message = "Venue is required")
         String venue,

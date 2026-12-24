@@ -113,6 +113,8 @@ public class DeliveryProcessingService {
 
         Ball savedBall = ballRepository.saveAndFlush(ball);
 
+        matchStateService.applyDelivery(matchState, request);
+
         return new DeliveryResponse(
                 savedBall.getId(),
                 nextSeq,
