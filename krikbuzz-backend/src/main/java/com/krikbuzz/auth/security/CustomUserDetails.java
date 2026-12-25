@@ -11,6 +11,7 @@ import org.springframework.security.core.userdetails.UserDetails;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.UUID;
 
 @RequiredArgsConstructor
 public class CustomUserDetails implements UserDetails {
@@ -25,6 +26,10 @@ public class CustomUserDetails implements UserDetails {
                         "ROLE_" + user.getRole().name()
                 )
         );
+    }
+
+    public UUID getUserId() {
+        return user.getId();
     }
 
     @Override

@@ -16,7 +16,7 @@ public class SimulationController {
 
     private final MatchSimulator matchSimulator;
 
-    @PreAuthorize("hasRole('ADMIN')")
+//    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping("/start")
     public Map<String, String> startSimulation(
             @PathVariable UUID matchId) {
@@ -29,7 +29,7 @@ public class SimulationController {
         );
     }
 
-    @PreAuthorize("hasRole('ADMIN')")
+//    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping("/stop")
     public Map<String, String> stopSimulation(
             @PathVariable UUID matchId) {

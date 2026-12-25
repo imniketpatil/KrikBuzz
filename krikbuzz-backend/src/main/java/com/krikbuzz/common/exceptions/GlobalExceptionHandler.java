@@ -1,8 +1,9 @@
 
-package com.krikbuzz.common.exception;
+package com.krikbuzz.common.exceptions;
 
 import com.krikbuzz.common.dto.ApiResponse;
 
+import com.krikbuzz.common.exceptions.GuideLineViolationError;
 import org.springframework.context.support.DefaultMessageSourceResolvable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -15,6 +16,13 @@ import java.time.LocalDateTime;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    @ExceptionHandler(GuideLineViolationError.class)
+    public ResponseEntity<ApiResponse<Void>> handleGuideLineViolationError(
+            GuideLineViolationError ex
+    ) {
+        return buildError(ex.getMessage(), HttpStatus.UNPROCESSABLE_ENTITY);
+    }
 
     private ResponseEntity<ApiResponse<Void>> buildError(
             String message,

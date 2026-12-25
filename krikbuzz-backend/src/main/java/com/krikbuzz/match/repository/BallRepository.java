@@ -83,4 +83,23 @@ public interface BallRepository extends JpaRepository<Ball, UUID> {
             @Param("matchId") UUID matchId,
             @Param("innings") Integer innings
     );
+
+    @Query("""
+        SELECT COALESCE(SUM(b.totalRuns), 0)
+        FROM Ball b
+        WHERE b.match.id = :matchId
+        AND b.innings = :innings
+        AND b.overNumber = :overNumber
+    """)
+    Integer calculateTotalRunsInOver(
+            @Param("matchId") UUID matchId,
+            @Param("innings") Integer innings,
+            @Param("overNumber") Integer overNumber
+    );
+
+    long countByMatchIdAndInningsAndOverNumberAndIsLegalDeliveryTrue(
+            UUID matchId,
+            Integer innings,
+            Integer overNumber
+    );
 }

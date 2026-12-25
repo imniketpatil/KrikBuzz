@@ -8,8 +8,13 @@ import com.krikbuzz.match.entity.Ball;
 import com.krikbuzz.match.entity.Match;
 import com.krikbuzz.match.repository.BallRepository;
 import com.krikbuzz.match.repository.MatchRepository;
+import com.krikbuzz.prediction.event.OverCompletedEvent;
+import com.krikbuzz.prediction.service.PredictionScoringService;
+import com.krikbuzz.realtime.dto.BallMessage;
+import com.krikbuzz.realtime.event.BallCreatedEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,6 +34,8 @@ public class DeliveryProcessingService {
     private final InningsTransitionService inningsTransitionService;
     private final MatchResultService matchResultService;
     private final MatchStatePersistenceService matchStatePersistenceService;
+    private final ApplicationEventPublisher eventPublisher;
+    private final PredictionScoringService predictionScoringService;
 
     @Transactional
     public DeliveryResponse processDelivery(
@@ -151,6 +158,32 @@ public class DeliveryProcessingService {
         // 12. Update in-memory match state
         matchStateService.applyDelivery(matchState, request);
 
+        // Check whether the current over has completed
+        long legalDeliveriesInOver =
+                ballRepository.countByMatchIdAndInningsAndOverNumberAndIsLegalDeliveryTrue(
+                        matchId,
+                        currentInnings,
+                        overNumber
+                );
+
+        boolean overCompleted = legalDeliveriesInOver >= 6;
+
+// Check whether the innings has completed
+        boolean inningsCompleted =
+                inningsProgressionService.isInningsComplete(matchState);
+
+// Score predictions when the over or innings finishes
+        if (overCompleted || inningsCompleted) {
+
+            eventPublisher.publishEvent(
+                    new OverCompletedEvent(
+                            matchId,
+                            currentInnings,
+                            overNumber
+                    )
+            );
+        }
+
         log.info(
                 "Delivery processed. Match: {}, Innings: {}, Score: {}/{}",
                 matchId,
@@ -179,6 +212,26 @@ public class DeliveryProcessingService {
         }
         // 14. Persist the latest match state in PostgreSQL
         matchStatePersistenceService.save(matchId, matchState);
+
+        BallMessage ballMessage = new BallMessage(
+                "ball",
+                ball.getSeq(),
+                ball.getInnings(),
+                ball.getOverNumber(),
+                ball.getDeliveryInOver(),
+                ball.getStriker(),
+                ball.getNonStriker(),
+                ball.getBowler(),
+                ball.getBatterRuns(),
+                ball.getTotalRuns(),
+                ball.getIsLegalDelivery(),
+                ball.getIsWicket(),
+                ball.getWicketType()
+        );
+
+        eventPublisher.publishEvent(
+                new BallCreatedEvent(matchId, ballMessage)
+        );
 
         // 15. Return delivery response
         // Use the player and innings snapshot from before state updates.
