@@ -1,7 +1,6 @@
 package com.krikbuzz.realtime.publisher;
 
 import com.krikbuzz.realtime.event.BallCreatedEvent;
-import com.krikbuzz.realtime.handler.BallWebSocketHub;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -13,19 +12,20 @@ import org.springframework.transaction.event.TransactionalEventListener;
 @RequiredArgsConstructor
 public class BallWebSocketPublisher {
 
-    private final BallWebSocketHub webSocketHub;
+    private final RedisEventPublisher redisEventPublisher;
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void handleBallCreated(BallCreatedEvent event) {
 
         log.info(
-                "Publishing ball: matchId={}, seq={}",
+                "Publishing ball to Redis: matchId={}, seq={}",
                 event.matchId(),
                 event.ballMessage().seq()
         );
 
-        webSocketHub.broadcast(
+        redisEventPublisher.publish(
                 event.matchId(),
+                "ball",
                 event.ballMessage()
         );
     }

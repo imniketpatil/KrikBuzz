@@ -5,6 +5,7 @@ import com.krikbuzz.auth.security.JwtAuthenticationFilter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -35,13 +36,45 @@ public class SecurityConfig {
                 )
 
                 .authorizeHttpRequests(auth -> auth
+
+                        // Public endpoints
                         .requestMatchers(
                                 "/api/health",
                                 "/api/auth/signup",
-                                "/api/auth/login",
-                                "/ws"
+                                "/api/auth/login"
                         ).permitAll()
-                        .anyRequest().authenticated()
+
+                        // WebSocket handshake (currently public)
+                        .requestMatchers("/ws").permitAll()
+
+                        // FAN and ADMIN: authentication profile
+                        .requestMatchers("/api/auth/me")
+                        .hasAnyRole("FAN", "ADMIN")
+
+                        // FAN and ADMIN: read operations
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/matches",
+                                "/api/matches/*/result",
+                                "/api/matches/*/summary",
+                                "/api/players",
+                                "/api/players/*",
+                                "/api/teams",
+                                "/api/teams/*",
+                                "/api/matches/*/predictions/leaderboard",
+                                "/api/matches/*/simulation/status"
+                        ).hasAnyRole("FAN", "ADMIN")
+
+                        // FAN and ADMIN: interactive features
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/matches/*/chat",
+                                "/api/matches/*/ask",
+                                "/api/matches/*/predictions"
+                        ).hasAnyRole("FAN", "ADMIN")
+
+                        // Everything else: ADMIN only
+                        .anyRequest().hasRole("ADMIN")
                 )
 
                 .addFilterBefore(

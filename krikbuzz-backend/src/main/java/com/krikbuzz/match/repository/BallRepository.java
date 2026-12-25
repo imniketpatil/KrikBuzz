@@ -2,12 +2,12 @@
 package com.krikbuzz.match.repository;
 
 import com.krikbuzz.match.entity.Ball;
-import com.krikbuzz.match.entity.Match;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import org.springframework.data.domain.Pageable;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -101,5 +101,112 @@ public interface BallRepository extends JpaRepository<Ball, UUID> {
             UUID matchId,
             Integer innings,
             Integer overNumber
+    );
+
+    List<Ball> findByMatch_IdAndInningsAndOverNumberOrderByDeliveryInOverAsc(
+            UUID matchId,
+            Integer innings,
+            Integer overNumber
+    );
+
+    List<Ball> findByMatch_IdOrderBySeqDesc(
+            UUID matchId,
+            Pageable pageable
+    );
+
+    @Query("""
+    SELECT
+        b.striker,
+        SUM(b.batterRuns),
+        SUM(CASE WHEN b.isLegalDelivery = true OR b.noBallRuns > 0 THEN 1 ELSE 0 END),
+        SUM(CASE WHEN b.boundaryType = com.krikbuzz.common.enums.BoundaryType.FOUR THEN 1 ELSE 0 END),
+        SUM(CASE WHEN b.boundaryType = com.krikbuzz.common.enums.BoundaryType.SIX THEN 1 ELSE 0 END)
+    FROM Ball b
+    WHERE b.match.id = :matchId
+      AND b.innings = :innings
+      AND LOWER(b.striker) = LOWER(:playerName)
+    GROUP BY b.striker
+""")
+    List<Object[]> getPlayerBattingStatistics(
+            @Param("matchId") UUID matchId,
+            @Param("innings") Integer innings,
+            @Param("playerName") String playerName
+    );
+
+    @Query("""
+    SELECT
+        b.bowler,
+        SUM(
+            b.totalRuns -
+            b.byeRuns -
+            b.legByeRuns -
+            b.penaltyRuns
+        ),
+        SUM(
+            CASE WHEN b.isLegalDelivery = true
+            THEN 1 ELSE 0 END
+        ),
+        SUM(
+            CASE
+                WHEN b.isWicket = true
+                AND b.wicketType IN (
+                    com.krikbuzz.common.enums.WicketType.BOWLED,
+                    com.krikbuzz.common.enums.WicketType.CAUGHT,
+                    com.krikbuzz.common.enums.WicketType.LBW,
+                    com.krikbuzz.common.enums.WicketType.STUMPED,
+                    com.krikbuzz.common.enums.WicketType.HIT_WICKET,
+                    com.krikbuzz.common.enums.WicketType.CAUGHT_AND_BOWLED
+                )
+                THEN 1 ELSE 0
+            END
+        )
+    FROM Ball b
+    WHERE b.match.id = :matchId
+      AND b.innings = :innings
+      AND LOWER(b.bowler) = LOWER(:bowlerName)
+    GROUP BY b.bowler
+""")
+    List<Object[]> getPlayerBowlingStatistics(
+            @Param("matchId") UUID matchId,
+            @Param("innings") Integer innings,
+            @Param("bowlerName") String bowlerName
+    );
+
+    @Query("""
+    SELECT
+        b.striker,
+        SUM(b.batterRuns),
+        SUM(
+            CASE
+                WHEN b.isLegalDelivery = true OR b.noBallRuns > 0
+                THEN 1 ELSE 0
+            END
+        ),
+        SUM(
+            CASE WHEN b.boundaryType =
+            com.krikbuzz.common.enums.BoundaryType.FOUR
+            THEN 1 ELSE 0 END
+        ),
+        SUM(
+            CASE WHEN b.boundaryType =
+            com.krikbuzz.common.enums.BoundaryType.SIX
+            THEN 1 ELSE 0 END
+        )
+    FROM Ball b
+    WHERE b.match.id = :matchId
+      AND b.innings = :innings
+      AND LOWER(b.bowler) = LOWER(:bowlerName)
+    GROUP BY b.striker
+    ORDER BY SUM(b.batterRuns) DESC
+""")
+    List<Object[]> getBattingStatisticsAgainstBowler(
+            @Param("matchId") UUID matchId,
+            @Param("innings") Integer innings,
+            @Param("bowlerName") String bowlerName
+    );
+
+    List<Ball> findByMatch_IdAndInningsOrderBySeqAsc(
+            UUID matchId,
+            Integer innings
     );
 }

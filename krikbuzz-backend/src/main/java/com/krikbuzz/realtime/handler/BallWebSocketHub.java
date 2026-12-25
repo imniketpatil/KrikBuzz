@@ -2,6 +2,7 @@ package com.krikbuzz.realtime.handler;
 
 import com.krikbuzz.match.entity.Ball;
 import com.krikbuzz.match.repository.BallRepository;
+import com.krikbuzz.realtime.dto.AICommentaryEvent;
 import com.krikbuzz.realtime.dto.BallMessage;
 import com.krikbuzz.realtime.dto.ChatMessageEvent;
 import lombok.RequiredArgsConstructor;
@@ -148,7 +149,7 @@ public class BallWebSocketHub {
 
     private void send(
             WebSocketSession session,
-            BallMessage message
+            Object message
     ) throws IOException {
 
         String payload = objectMapper.writeValueAsString(message);
@@ -175,5 +176,83 @@ public class BallWebSocketHub {
                 ball.getIsWicket(),
                 ball.getWicketType()
         );
+    }
+
+    public void broadcastCommentary(
+            UUID matchId,
+            AICommentaryEvent commentaryEvent
+    ) {
+        Object lock = matchLocks.computeIfAbsent(
+                matchId,
+                id -> new Object()
+        );
+
+        synchronized (lock) {
+
+            Set<WebSocketSession> matchSessions = sessions.get(matchId);
+
+            if (matchSessions == null || matchSessions.isEmpty()) {
+                return;
+            }
+
+            for (WebSocketSession session : matchSessions) {
+
+                if (!session.isOpen()) {
+                    remove(matchId, session);
+                    continue;
+                }
+
+                try {
+                    send(session, commentaryEvent);
+
+                } catch (IOException exception) {
+                    log.error(
+                            "Failed to send commentary to session {}",
+                            session.getId(),
+                            exception
+                    );
+
+                    remove(matchId, session);
+                }
+            }
+        }
+    }
+
+    public void broadcastEvent(UUID matchId, Object event) {
+
+        Object lock = matchLocks.computeIfAbsent(
+                matchId,
+                id -> new Object()
+        );
+
+        synchronized (lock) {
+
+            Set<WebSocketSession> matchSessions = sessions.get(matchId);
+
+            if (matchSessions == null || matchSessions.isEmpty()) {
+                return;
+            }
+
+            for (WebSocketSession session : matchSessions) {
+
+                if (!session.isOpen()) {
+                    remove(matchId, session);
+                    continue;
+                }
+
+                try {
+                    send(session, event);
+
+                } catch (IOException exception) {
+                    log.error(
+                            "Failed to broadcast event to session {}",
+                            session.getId(),
+                            exception
+                    );
+
+                    remove(matchId, session);
+                }
+            }
+        }
     }
 }

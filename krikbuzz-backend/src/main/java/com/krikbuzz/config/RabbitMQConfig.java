@@ -59,9 +59,14 @@ public class RabbitMQConfig {
 
         converter.addAllowedListPatterns(
                 "com.krikbuzz.prediction.event.*",
+                "com.krikbuzz.realtime.event.*",
+                "com.krikbuzz.realtime.dto.*",
                 "java.util.UUID",
                 "java.lang.Integer",
-                "java.lang.Number"
+                "java.lang.Long",
+                "java.lang.Boolean",
+                "java.lang.Number",
+                "java.lang.String"
         );
 
         return converter;

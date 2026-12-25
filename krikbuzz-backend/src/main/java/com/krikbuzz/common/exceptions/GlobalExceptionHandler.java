@@ -24,6 +24,13 @@ public class GlobalExceptionHandler {
         return buildError(ex.getMessage(), HttpStatus.UNPROCESSABLE_ENTITY);
     }
 
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ApiResponse<Void>> handleException(
+            Exception ex
+    ) {
+        return buildError(ex.getMessage(), HttpStatus.FORBIDDEN);
+    }
+
     private ResponseEntity<ApiResponse<Void>> buildError(
             String message,
             HttpStatus status

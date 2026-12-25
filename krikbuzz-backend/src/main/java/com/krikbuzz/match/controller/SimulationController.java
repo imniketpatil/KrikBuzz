@@ -9,15 +9,27 @@ import java.util.Map;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/api/matches/{matchId}/simulation")
+@RequestMapping("/api/matches/{matchId}")
 @RequiredArgsConstructor
-//@PreAuthorize("hasRole('ADMIN')")
 public class SimulationController {
 
     private final MatchSimulator matchSimulator;
 
-//    @PreAuthorize("hasRole('ADMIN')")
-    @PostMapping("/start")
+    @PreAuthorize("hasRole('ADMIN')")
+    @PostMapping("/simulate")
+    public Map<String, String> simulateMatch(
+            @PathVariable UUID matchId) {
+
+        matchSimulator.startSimulation(matchId);
+
+        return Map.of(
+                "message", "Simulation started successfully",
+                "status", "RUNNING"
+        );
+    }
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @PostMapping("/simulation/start")
     public Map<String, String> startSimulation(
             @PathVariable UUID matchId) {
 
@@ -29,8 +41,8 @@ public class SimulationController {
         );
     }
 
-//    @PreAuthorize("hasRole('ADMIN')")
-    @PostMapping("/stop")
+    @PreAuthorize("hasRole('ADMIN')")
+    @PostMapping("/simulation/stop")
     public Map<String, String> stopSimulation(
             @PathVariable UUID matchId) {
 
@@ -42,7 +54,7 @@ public class SimulationController {
         );
     }
 
-    @GetMapping("/status")
+    @GetMapping("/simulation/status")
     public Map<String, Object> getSimulationStatus(
             @PathVariable UUID matchId) {
 
