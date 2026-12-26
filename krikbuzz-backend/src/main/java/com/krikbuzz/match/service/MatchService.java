@@ -2,10 +2,11 @@
 package com.krikbuzz.match.service;
 
 import com.krikbuzz.common.enums.MatchStatus;
-import com.krikbuzz.match.dto.CreateMatchRequest;
-import com.krikbuzz.match.dto.TossResponse;
+import com.krikbuzz.common.exceptions.BadRequestException;
+import com.krikbuzz.match.dto.*;
 import com.krikbuzz.match.entity.Match;
 import com.krikbuzz.match.entity.MatchPlayingXI;
+import com.krikbuzz.match.repository.BallRepository;
 import com.krikbuzz.match.repository.MatchPlayingXIRepository;
 import com.krikbuzz.match.repository.MatchRepository;
 import com.krikbuzz.team.entity.Team;
@@ -16,12 +17,15 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import com.krikbuzz.match.dto.StartMatchRequest;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 
 import java.time.LocalDateTime;
-import java.util.List;
-import java.util.UUID;
+import java.util.*;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -34,6 +38,7 @@ public class MatchService {
     private final TossService tossService;
     private final MatchPlayingXIRepository playingXIRepository;
     private final MatchStatePersistenceService matchStatePersistenceService;
+    private final BallRepository ballRepository;
 
     @Transactional
     public Match createMatch(CreateMatchRequest request) {
@@ -206,6 +211,50 @@ public class MatchService {
         return matchRepository.findAllByOrderByScheduledAtAsc();
     }
 
+    @Transactional(readOnly = true)
+    public Page<Match> getMatchesByStatus(
+            String statusValue,
+            Integer pageValue,
+            Integer sizeValue
+    ) {
+        MatchStatus status = parseMatchStatus(statusValue);
+        int page = pageValue == null ? 0 : pageValue;
+        int size = sizeValue == null ? 10 : sizeValue;
+
+        if (page < 0) {
+            throw new BadRequestException("page must be greater than or equal to 0");
+        }
+        if (size <= 0) {
+            throw new BadRequestException("size must be greater than 0");
+        }
+        if (size > 50) {
+            throw new BadRequestException("size must not exceed 50");
+        }
+
+        Pageable pageable = PageRequest.of(
+                page,
+                size,
+                Sort.by(Sort.Order.asc("scheduledAt"), Sort.Order.asc("id"))
+        );
+        return matchRepository.findAllByStatus(status, pageable);
+    }
+
+    private MatchStatus parseMatchStatus(String statusValue) {
+        if (statusValue == null || statusValue.isBlank()) {
+            throw new BadRequestException(
+                    "status is required and must be LIVE, UPCOMING, or COMPLETED"
+            );
+        }
+
+        try {
+            return MatchStatus.valueOf(statusValue.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException exception) {
+            throw new BadRequestException(
+                    "Invalid status. Allowed values are LIVE, UPCOMING, and COMPLETED"
+            );
+        }
+    }
+
     @Transactional
     public TossResponse conductToss(UUID matchId) {
 
@@ -247,6 +296,161 @@ public class MatchService {
                 result.decision(),
                 result.battingFirst().getName(),
                 result.bowlingFirst().getName()
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public Page<MatchResponseDto> getMatches(
+            String statusValue,
+            Integer pageValue,
+            Integer sizeValue
+    ) {
+        int page = pageValue == null ? 0 : pageValue;
+        int size = sizeValue == null ? 10 : sizeValue;
+
+        if (page < 0) {
+            throw new BadRequestException(
+                    "page must be greater than or equal to 0"
+            );
+        }
+
+        if (size <= 0) {
+            throw new BadRequestException(
+                    "size must be greater than 0"
+            );
+        }
+
+        if (size > 50) {
+            throw new BadRequestException(
+                    "size must not exceed 50"
+            );
+        }
+
+        Pageable pageable = PageRequest.of(
+                page,
+                size,
+                Sort.by(
+                        Sort.Order.asc("scheduledAt"),
+                        Sort.Order.asc("id")
+                )
+        );
+
+        // 1. Fetch paginated matches
+        Page<Match> matches;
+
+        if (statusValue == null || statusValue.isBlank()) {
+            matches = matchRepository.findAllBy(pageable);
+        } else {
+            MatchStatus status = parseMatchStatus(statusValue);
+            matches = matchRepository.findAllByStatus(status, pageable);
+        }
+
+        // 2. Extract match IDs from the current page
+        List<UUID> matchIds = matches.getContent()
+                .stream()
+                .map(Match::getId)
+                .toList();
+
+        // 3. Handle empty page
+        if (matchIds.isEmpty()) {
+            return matches.map(match ->
+                    mapToMatchResponse(match, List.of())
+            );
+        }
+
+        // 4. Fetch innings statistics for all matches in one query
+        List<Object[]> inningsStats =
+                ballRepository.getInningsStatisticsForMatches(matchIds);
+
+        // 5. Create a lookup map for matches
+        Map<UUID, Match> matchById = matches.getContent()
+                .stream()
+                .collect(Collectors.toMap(
+                        Match::getId,
+                        Function.identity()
+                ));
+
+        // 6. Group innings statistics by match ID
+        Map<UUID, List<MatchSummaryResponse.InningsSummary>> inningsByMatch =
+                new HashMap<>();
+
+        for (Object[] row : inningsStats) {
+
+            UUID matchId = (UUID) row[0];
+
+            int inningsNumber = ((Number) row[1]).intValue();
+            int runs = ((Number) row[2]).intValue();
+            int wickets = ((Number) row[3]).intValue();
+            int legalBalls = ((Number) row[4]).intValue();
+
+            Match match = matchById.get(matchId);
+
+            if (match == null) {
+                continue;
+            }
+
+            // Determine batting team
+            Team battingTeam = inningsNumber == 1
+                    ? match.getBattingFirst()
+                    : match.getBowlingFirst();
+
+            // Convert legal balls into cricket overs
+            String overs = (legalBalls / 6)
+                    + "." + (legalBalls % 6);
+
+            // Calculate run rate
+            double runRate = legalBalls == 0
+                    ? 0.0
+                    : (runs * 6.0) / legalBalls;
+
+            // Create innings DTO
+            MatchSummaryResponse.InningsSummary innings =
+                    new MatchSummaryResponse.InningsSummary(
+                            inningsNumber,
+                            battingTeam != null
+                                    ? battingTeam.getName()
+                                    : null,
+                            runs,
+                            wickets,
+                            overs,
+                            Math.round(runRate * 100.0) / 100.0
+                    );
+
+            // Group innings by match ID
+            inningsByMatch
+                    .computeIfAbsent(matchId, id -> new ArrayList<>())
+                    .add(innings);
+        }
+
+        // 7. Map matches to response DTOs
+        return matches.map(match ->
+                mapToMatchResponse(
+                        match,
+                        inningsByMatch.getOrDefault(
+                                match.getId(),
+                                List.of()
+                        )
+                )
+        );
+    }
+
+    private MatchResponseDto mapToMatchResponse(
+            Match match,
+            List<MatchSummaryResponse.InningsSummary> innings
+    ) {
+        return new MatchResponseDto(
+                match.getId(),
+                match.getTeam1().getName(),
+                match.getTeam2().getName(),
+                match.getVenue(),
+                match.getStatus(),
+                match.getScheduledAt(),
+                match.getTotalOvers(),
+                match.getWinningTeam() != null
+                        ? match.getWinningTeam().getName()
+                        : null,
+                match.getResultDescription(),
+                innings
         );
     }
 }

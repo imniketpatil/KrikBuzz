@@ -1,13 +1,16 @@
 
 package com.krikbuzz.match.service;
 
+import com.krikbuzz.ai.event.InningsCompletedEvent;
 import com.krikbuzz.common.enums.MatchStatus;
 import com.krikbuzz.match.dto.DeliveryRequest;
 import com.krikbuzz.match.dto.DeliveryResponse;
 import com.krikbuzz.match.entity.Ball;
 import com.krikbuzz.match.entity.Match;
+import com.krikbuzz.match.event.MatchCompletedEvent;
 import com.krikbuzz.match.repository.BallRepository;
 import com.krikbuzz.match.repository.MatchRepository;
+import com.krikbuzz.notification.event.WicketCreatedEvent;
 import com.krikbuzz.prediction.event.OverCompletedEvent;
 import com.krikbuzz.prediction.service.PredictionScoringService;
 import com.krikbuzz.realtime.dto.BallMessage;
@@ -172,6 +175,18 @@ public class DeliveryProcessingService {
         boolean inningsCompleted =
                 inningsProgressionService.isInningsComplete(matchState);
 
+        log.info(
+                "Innings completion check: matchId={}, innings={}, runs={}, wickets={}, legalBalls={}, totalOvers={}, targetRuns={}, completed={}",
+                matchId,
+                currentInnings,
+                matchState.getTotalRuns(),
+                matchState.getWickets(),
+                matchState.getLegalBalls(),
+                matchState.getTotalOvers(),
+                matchState.getTargetRuns(),
+                inningsCompleted
+        );
+
 // Score predictions when the over or innings finishes
         if (overCompleted || inningsCompleted) {
 
@@ -193,23 +208,31 @@ public class DeliveryProcessingService {
         );
 
         // 13. Automatically handle innings progression
-        if (inningsProgressionService.isInningsComplete(matchState)) {
+        if (inningsCompleted) {
+
+            eventPublisher.publishEvent(
+                    new InningsCompletedEvent(matchId, currentInnings)
+            );
 
             if (currentInnings == 1) {
 
-                inningsTransitionService.startSecondInnings(
-                        match,
-                        matchState
-                );
+                inningsTransitionService.startSecondInnings(match, matchState);
 
             } else if (inningsProgressionService.isMatchComplete(matchState)) {
 
-                matchResultService.calculateAndSaveResult(
-                        match,
-                        matchState
+                matchResultService.calculateAndSaveResult(match, matchState);
+
+                eventPublisher.publishEvent(
+                        new MatchCompletedEvent(matchId)
                 );
             }
         }
+
+        log.info(
+                "Publishing InningsCompletedEvent: matchId={}, innings={}",
+                matchId,
+                currentInnings
+        );
         // 14. Persist the latest match state in PostgreSQL
         matchStatePersistenceService.save(matchId, matchState);
 
@@ -232,6 +255,21 @@ public class DeliveryProcessingService {
         eventPublisher.publishEvent(
                 new BallCreatedEvent(matchId, ballMessage)
         );
+
+        if (Boolean.TRUE.equals(request.isWicket())) {
+
+            eventPublisher.publishEvent(
+                    new WicketCreatedEvent(
+                            matchId,
+                            currentInnings,
+                            overNumber,
+                            deliveryInOver,
+                            striker,
+                            bowler,
+                            matchState.getTotalRuns()
+                    )
+            );
+        }
 
         // 15. Return delivery response
         // Use the player and innings snapshot from before state updates.

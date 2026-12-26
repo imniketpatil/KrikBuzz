@@ -1,8 +1,6 @@
 package com.krikbuzz.realtime.subscriber;
 
-import com.krikbuzz.realtime.dto.AICommentaryEvent;
-import com.krikbuzz.realtime.dto.BallMessage;
-import com.krikbuzz.realtime.dto.ChatMessageEvent;
+import com.krikbuzz.realtime.dto.*;
 import com.krikbuzz.realtime.handler.BallWebSocketHub;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -39,6 +37,18 @@ public class RedisEventSubscriber {
 
                 case "commentary" ->
                         objectMapper.readValue(payload.toString(), AICommentaryEvent.class);
+
+                case "innings-summary" ->
+                        objectMapper.readValue(
+                                payload.toString(),
+                                AIInningsSummaryEvent.class
+                        );
+
+                case "match-completed" ->
+                        objectMapper.readValue(
+                                payload.toString(),
+                                MatchCompletedMessage.class
+                        );
 
                 default -> {
                     log.warn("Unknown Redis event type: {}", envelope.eventType());

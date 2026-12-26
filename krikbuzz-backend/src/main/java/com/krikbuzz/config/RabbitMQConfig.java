@@ -12,6 +12,12 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class RabbitMQConfig {
 
+    public static final String AI_INNINGS_SUMMARY_QUEUE =
+            "krikbuzz.ai.innings.summary.queue";
+
+    public static final String INNINGS_COMPLETED_ROUTING_KEY =
+            "match.innings.completed";
+
     public static final String AI_COMMENTARY_QUEUE =
             "krikbuzz.ai.commentary.queue";
 
@@ -26,6 +32,44 @@ public class RabbitMQConfig {
 
     public static final String OVER_COMPLETED_ROUTING_KEY =
             "match.over.completed";
+
+    public static final String PUSH_NOTIFICATION_QUEUE =
+            "krikbuzz.push.notification.queue";
+
+    public static final String WICKET_CREATED_ROUTING_KEY =
+            "match.wicket.created";
+
+    @Bean
+    public Queue pushNotificationQueue() {
+        return new Queue(PUSH_NOTIFICATION_QUEUE, true);
+    }
+
+    @Bean
+    public Binding pushNotificationBinding(
+            Queue pushNotificationQueue,
+            DirectExchange matchEventsExchange
+    ) {
+        return BindingBuilder
+                .bind(pushNotificationQueue)
+                .to(matchEventsExchange)
+                .with(WICKET_CREATED_ROUTING_KEY);
+    }
+
+    @Bean
+    public Queue aiInningsSummaryQueue() {
+        return new Queue(AI_INNINGS_SUMMARY_QUEUE);
+    }
+
+    @Bean
+    public Binding aiInningsSummaryBinding(
+            Queue aiInningsSummaryQueue,
+            DirectExchange matchEventsExchange
+    ) {
+        return BindingBuilder
+                .bind(aiInningsSummaryQueue)
+                .to(matchEventsExchange)
+                .with(INNINGS_COMPLETED_ROUTING_KEY);
+    }
 
     @Bean
     public DirectExchange matchEventsExchange() {
@@ -66,7 +110,9 @@ public class RabbitMQConfig {
                 "java.lang.Long",
                 "java.lang.Boolean",
                 "java.lang.Number",
-                "java.lang.String"
+                "java.lang.String",
+                "com.krikbuzz.ai.event.*",
+                "com.krikbuzz.notification.event.*"
         );
 
         return converter;

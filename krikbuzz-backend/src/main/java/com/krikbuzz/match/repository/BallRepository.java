@@ -8,6 +8,8 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import org.springframework.data.domain.Pageable;
+
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -208,5 +210,21 @@ public interface BallRepository extends JpaRepository<Ball, UUID> {
     List<Ball> findByMatch_IdAndInningsOrderBySeqAsc(
             UUID matchId,
             Integer innings
+    );
+
+    @Query("""
+        SELECT
+            b.match.id,
+            b.innings,
+            SUM(b.totalRuns),
+            SUM(CASE WHEN b.isWicket = true THEN 1 ELSE 0 END),
+            SUM(CASE WHEN b.isLegalDelivery = true THEN 1 ELSE 0 END)
+        FROM Ball b
+        WHERE b.match.id IN :matchIds
+        GROUP BY b.match.id, b.innings
+        ORDER BY b.match.id, b.innings
+        """)
+    List<Object[]> getInningsStatisticsForMatches(
+            @Param("matchIds") Collection<UUID> matchIds
     );
 }
