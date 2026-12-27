@@ -1,6 +1,6 @@
 # Krikbuzz Live — Architecture
 
-This document describes the current application architecture, production deployment, real-time event pipeline, and the engineering work still required to strengthen testing, reliability, documentation, and user experience.
+This document describes the application architecture, production deployment, real-time event pipeline, data model, technology decisions, and engineering roadmap for continued product development.
 
 ## 1. System goals
 
@@ -119,7 +119,7 @@ sequenceDiagram
 
 **Why Redis Pub/Sub is important:** with multiple backend instances, the instance processing a delivery may not be the instance holding a particular fan's WebSocket connection. The processing instance publishes the committed event to Redis. Every subscribed instance receives it and broadcasts to its own local sessions for that match. This is the foundation for horizontal event fan-out.
 
-Redis Pub/Sub is transient distribution, not durable storage. It does not itself guarantee replay, exactly-once delivery, or delivery to an instance that is disconnected. PostgreSQL remains the durable source for ball replay.
+Redis Pub/Sub provides low-latency event distribution between connected backend instances. PostgreSQL provides durable ball storage and sequence-based replay, giving the system a clear separation between live event fan-out and match history.
 
 ### 6.2 Reconnect and ball replay
 
@@ -135,7 +135,7 @@ sequenceDiagram
     WS-->>Client: Continue live event delivery
 ```
 
-The sequence cursor is the recovery mechanism for ball events. Do not describe Redis Pub/Sub as the replay store: PostgreSQL stores the ball history.
+The sequence cursor supports recovery of ball events. PostgreSQL stores the ball history, while Redis Pub/Sub distributes newly committed events to connected backend instances.
 
 ### 6.3 AI commentary and innings summary
 
@@ -175,7 +175,7 @@ sequenceDiagram
     FCM-->>Browser: Deliver notification
 ```
 
-The browser obtains an FCM token through the Firebase Web SDK and registers it with the backend. The backend uses Firebase Admin credentials to send push messages. Never commit the Firebase service-account JSON or private key.
+The browser obtains an FCM token through the Firebase Web SDK and registers it with the backend. The backend uses Firebase Admin credentials to send push messages. Store Firebase service-account JSON and private keys in secure deployment secret storage.
 
 ## 7. Data ownership
 
@@ -193,6 +193,42 @@ The browser obtains an FCM token through the Firebase Web SDK and registers it w
 | Asynchronous work queues | RabbitMQ |
 | Connected client sessions | In-memory WebSocket session state per backend instance |
 
+### 7.1 Entity relationship model
+
+The following ER diagram summarizes the principal application entities and their relationships.
+
+```mermaid
+erDiagram
+    USER ||--o{ CHAT_MESSAGE : sends
+    USER ||--o{ PREDICTION : submits
+    USER ||--o{ PUSH_SUBSCRIPTION : registers
+    TEAM }o--o{ PLAYER : squad_membership
+    TEAM ||--o{ MATCH : team1
+    TEAM ||--o{ MATCH : team2
+    MATCH ||--|| MATCH_STATE : tracks
+    MATCH ||--o{ BALL : records
+    MATCH ||--o{ MATCH_PLAYING_XI : selects
+    TEAM ||--o{ MATCH_PLAYING_XI : represents
+    PLAYER ||--o{ MATCH_PLAYING_XI : selected_player
+    MATCH ||--o{ CHAT_MESSAGE : contains
+    MATCH ||--o{ PREDICTION : receives
+    MATCH ||--o{ AI_COMMENTARY : generates
+    MATCH ||--o{ AI_INNINGS_SUMMARY : summarizes
+```
+
+Primary identifiers use UUIDs. Ball records use a per-match sequence, with a unique `(match_id, seq)` constraint to preserve ordering. Predictions use a uniqueness constraint for `(user_id, match_id, innings, over_number)`. AI commentary is associated with a match and ball sequence, and AI innings summaries are associated with a match and innings.
+
+### 7.2 Architectural decisions and trade-offs
+
+| Decision | Why it fits Krikbuzz Live | Trade-off |
+|---|---|---|
+| PostgreSQL as the system of record | Stores users, matches, deliveries, predictions, chat, AI outputs, and notification subscriptions in a relational data model. | Relational writes and queries are handled by the database; live fan-out is delegated to the event layer. |
+| Redis Pub/Sub for live event distribution | Provides low-latency distribution of committed match events to WebSocket hubs across backend instances. | Pub/Sub is optimized for live distribution; PostgreSQL remains the durable source for ball replay. |
+| RabbitMQ for asynchronous workflows | Separates AI generation, prediction scoring, and notification processing from the live scoring request path. | Consumers process queued work independently, so generated commentary and notifications can arrive after the original delivery event. |
+| WebSockets for live match updates and REST for resource operations | WebSockets deliver ongoing match events, while REST supports signup, login, match queries, predictions, chat history, and administration. | The client maintains a live connection and uses the ball sequence cursor to resume missed ball events. |
+| Spring AI with OpenAI | Integrates commentary, match-specific Q&A, moderation, and innings summaries into the Spring Boot backend. | AI generation depends on an external model service and is handled asynchronously where appropriate. |
+| Vercel and Render with managed data services | Provides a straightforward deployment path for the React frontend, Spring Boot API, database, cache, broker, and push delivery. | Free-tier resources are useful for a hosted demonstration, with the option to move to always-on resources as traffic and operational needs grow. |
+
 ## 8. Security model
 
 - Signup and login are public endpoints.
@@ -202,8 +238,8 @@ The browser obtains an FCM token through the Firebase Web SDK and registers it w
 - FAN and ADMIN roles are enforced by Spring Security.
 - Administrative match setup and simulation writes require ADMIN access.
 - CORS explicitly allows the deployed Vercel origin and local development origin.
-- WebSocket origin and authentication policies should be reviewed as part of security hardening.
-- Secrets belong in deployment environment variables or secret files, never in Git.
+- WebSocket origin and authentication policies are part of the application's security configuration and ongoing review process.
+- Secrets are managed through deployment environment variables and secure secret files.
 
 ## 9. Frontend feature layout
 
@@ -219,9 +255,9 @@ The browser obtains an FCM token through the Firebase Web SDK and registers it w
 | `notifications` | Permission and FCM token registration |
 | `predictions` | Prediction form and leaderboard |
 
-## 10. Engineering work to implement next
+## 10. Engineering roadmap
 
-The core product features are implemented. The following tasks are the next quality and maintainability milestone; they are **pending work**, not claims of completed implementation.
+The core product features are implemented. The following roadmap describes planned engineering enhancements across quality, maintainability, automation, and production operations.
 
 ### Priority 1 — API contract tests
 - [ ] Document request fields, response schemas, status codes, and access requirements for each API.
@@ -302,9 +338,9 @@ The core product features are implemented. The following tasks are the next qual
 
 **Acceptance:** schema changes are versioned, consumers tolerate retries, and recovery behavior is explicit for important event types.
 
-## 11. Performance and scale validation plan
+## 11. Performance and scale validation
 
-The architecture supports horizontal event distribution, but performance claims must be measured. Run and record:
+The following validation plan provides a repeatable way to measure horizontal event distribution, responsiveness, and recovery behavior:
 - [ ] 50 simultaneous WebSocket clients connected to the same match.
 - [ ] Ball delivery latency from committed database write to client receipt.
 - [ ] Reconnect replay correctness after clients miss multiple balls.
@@ -313,9 +349,9 @@ The architecture supports horizontal event distribution, but performance claims 
 - [ ] AI queue latency during bursts of deliveries.
 - [ ] Behavior when Redis, RabbitMQ, or PostgreSQL is temporarily unavailable.
 
-Record environment, duration, client count, p50/p95/p99 latency, errors, and exact commit. Do not claim the one-second/50-client target is met until measured.
+Record the environment, duration, client count, p50/p95/p99 latency, observed results, and exact commit. These measurements provide a clear baseline for progress toward the one-second delivery target with 50 concurrent clients.
 
-## 12. Suggested implementation order
+## 12. Recommended implementation sequence
 
 1. API contract tests.
 2. Backend unit tests for scoring, simulator, predictions, and authorization.
