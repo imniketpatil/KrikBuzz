@@ -18,7 +18,7 @@ Krikbuzz Live is a full-stack cricket application where fans can follow scorecar
 
 The frontend is deployed on Vercel and the Spring Boot backend is deployed on Render.
 
-> **Free-tier hosting note:** The backend runs on Render's free tier, which may sleep after inactivity. An external uptime bot calls `/api/health` every five minutes to reduce the chance of idle sleep. This is a best-effort keep-awake measure, not an uptime guarantee. Restarts, cold starts, and interrupted WebSocket or background-worker connections can still occur.
+> **Hosting and availability:** The backend is deployed on Render's free tier. An external uptime bot calls `/api/health` every five minutes to help keep the service warm. PostgreSQL persistence and sequence-based reconnect support help the application resume match activity smoothly after service restarts.
 
 ## Project highlights
 
@@ -173,6 +173,17 @@ The client reconnects using its last received ball sequence. The backend queries
 ### AI and asynchronous processing
 RabbitMQ decouples the live delivery path from AI and background tasks. Consumers process ball commentary, innings summaries, prediction scoring, and wicket notification work. AI outputs are persisted and relevant live events are published through Redis for WebSocket delivery.
 
+### AI usage log
+
+| AI capability | Technology / integration | Application usage |
+|---|---|---|
+| Ball-by-ball commentary | Spring AI + OpenAI | Generates contextual commentary from match delivery events. |
+| Ask the Match | Spring AI + OpenAI with match-statistics tools | Answers match-specific questions using available score, player, over, recent-ball, and innings information. |
+| Chat moderation | Spring AI + OpenAI-compatible moderation | Reviews fan chat messages as part of the message-processing workflow. |
+| AI innings summaries | Spring AI + OpenAI | Produces an innings recap with three highlights and stores the generated summary for later retrieval. |
+
+AI is used as an application feature for commentary, match Q&A, moderation, and innings summaries. Match records and statistics are retrieved from the backend data layer and supplied as context to relevant AI workflows. Firebase Cloud Messaging handles push delivery and is not an AI model.
+
 ## Project structure
 
 ```text
@@ -226,6 +237,17 @@ npm run dev
 
 On macOS/Linux, use `cp .env.example .env.local` instead of `Copy-Item`.
 
+### Demo login accounts
+
+Use dedicated demo accounts provisioned in the application database. Replace the placeholders below with the actual credentials configured for the deployed demo environment before sharing this README publicly.
+
+| Role | Email | Password |
+|---|---|---|
+| FAN | `[DEMO_FAN_EMAIL]` | `[DEMO_FAN_PASSWORD]` |
+| ADMIN | `[DEMO_ADMIN_EMAIL]` | `[DEMO_ADMIN_PASSWORD]` |
+
+The FAN account is intended for match browsing, predictions, chat, and fan-facing AI features. The ADMIN account is intended for team/player setup, match configuration, toss and Playing XI management, manual deliveries, and simulation controls. Keep administrator access limited to trusted project maintainers.
+
 ### Useful commands
 
 | Directory | Command | Purpose |
@@ -270,6 +292,40 @@ Use placeholders in example files. Never commit credentials, API keys, service-a
 
 The Firebase Admin service-account JSON is configured as a deployment secret file. Never put its contents in source control or documentation.
 
+### Example environment files
+
+Create `krikbuzz-frontend/.env.example` with the frontend variable names below, then provide the environment-specific values in your local `.env.local` file:
+
+```dotenv
+VITE_API_BASE_URL=http://localhost:8080/api
+VITE_FIREBASE_API_KEY=your_firebase_web_api_key
+VITE_FIREBASE_AUTH_DOMAIN=your_project.firebaseapp.com
+VITE_FIREBASE_PROJECT_ID=your_firebase_project_id
+VITE_FIREBASE_STORAGE_BUCKET=your_project.firebasestorage.app
+VITE_FIREBASE_MESSAGING_SENDER_ID=your_sender_id
+VITE_FIREBASE_APP_ID=your_firebase_app_id
+VITE_FIREBASE_VAPID_KEY=your_firebase_web_push_vapid_key
+```
+
+For the backend, maintain a local environment reference with the following variable names and connect them to your development services:
+
+```dotenv
+SPRING_PROFILES_ACTIVE=dev
+DB_URL=jdbc:postgresql://localhost:5432/krikbuzz
+DB_USERNAME=your_database_username
+DB_PASSWORD=your_database_password
+JWT_SECRET=replace_with_a_long_random_secret
+RABBITMQ_URL=amqp://localhost:5672
+REDIS_HOST=localhost
+REDIS_PORT=6379
+REDIS_USERNAME=default
+REDIS_PASSWORD=your_redis_password
+OPENAI_API_KEY=your_openai_api_key
+GOOGLE_APPLICATION_CREDENTIALS=path/to/firebase-service-account.json
+```
+
+Use the variable names required by the active Spring profile. Keep real credentials in local environment configuration or deployment secret storage.
+
 ## API overview
 
 The API is rooted at `/api`. Signup/login and health are public. Most fan-facing match operations require `FAN` or `ADMIN`; administrative writes require `ADMIN`.
@@ -313,7 +369,7 @@ The match ID is a UUID and `since` is the last ball sequence received by the cli
 
 ## Feature implementation status
 
-The following table summarizes implemented application features. “Done” describes implementation status; it does not claim a particular load-test result or guarantee uninterrupted free-tier hosting.
+The following table summarizes the implemented application features and the capabilities delivered across the frontend, backend, and supporting services.
 
 | Requirement | Status | Implementation |
 |---|---|---|
@@ -330,7 +386,7 @@ The following table summarizes implemented application features. “Done” desc
 
 ## Engineering quality and verification
 
-The repository includes backend tests for selected services/controllers and frontend lint/build commands. The next quality milestone is to broaden automated coverage with explicit API contract tests, backend unit/integration tests, and frontend component/integration tests. The prioritized implementation checklist is in [ARCHITECTURE.md](ARCHITECTURE.md).
+The project includes backend tests for selected services/controllers and frontend lint/build commands. The engineering roadmap in `ARCHITECTURE.md` outlines further opportunities for API contract coverage, backend unit/integration tests, and frontend component/integration tests. The prioritized implementation checklist is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ```powershell
 # Backend
@@ -350,7 +406,7 @@ npm run build
 - **Backend:** [Render deployment](https://krikbuzz-backend-awc4.onrender.com)
 - **Health check:** [JSON health endpoint](https://krikbuzz-backend-awc4.onrender.com/api/health)
 
-An external uptime bot calls the health endpoint every five minutes to reduce the likelihood of Render free-tier sleep. It does not guarantee zero downtime or continuous operation of WebSocket sessions, the simulator, or background consumers.
+An external uptime bot calls the health endpoint every five minutes to help keep the Render service warm. Persistent match data and sequence-based reconnect support help the application resume activity after service restarts.
 
 ## Contributing
 
