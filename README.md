@@ -72,6 +72,53 @@ The frontend is deployed on Vercel and the Spring Boot backend is deployed on Re
 | Push delivery | Firebase Admin SDK |
 | Build | Maven Wrapper |
 
+## API Documentation – Swagger UI
+
+Krikbuzz Live uses **Swagger UI (OpenAPI 3)** to provide interactive REST API documentation. It allows developers to explore available endpoints, understand request and response structures, and test APIs directly from the browser.
+
+### Features
+
+- **Interactive API Documentation:** Browse all documented REST API endpoints.
+- **JWT Authentication:** Authenticate using a Bearer JWT token through Swagger UI's Authorize option.
+- **Request & Response Schemas:** View API parameters, request bodies, and response structures.
+- **API Testing:** Execute API requests directly from the Swagger interface.
+- **Centralized Documentation:** API metadata, descriptions, and authentication configuration are maintained using OpenAPI.
+
+### Access Swagger UI
+
+**Local Development**
+```text
+http://localhost:8080/swagger-ui.html
+```
+
+**OpenAPI Specification**
+```text
+http://localhost:8080/v3/api-docs
+```
+
+**Production**
+```text
+https://krikbuzz-backend-awc4.onrender.com/swagger-ui.html
+```
+
+### JWT Authentication
+
+1. Open Swagger UI.
+2. Click **Authorize**.
+3. Enter your JWT access token.
+4. Click **Authorize** to apply authentication.
+5. Execute protected API endpoints using your authenticated session.
+
+> **Note:** Public endpoints such as signup and login do not require JWT authentication. Protected endpoints require a valid access token.
+
+### Technology
+
+- Springdoc OpenAPI
+- Swagger UI
+- OpenAPI 3
+- Spring Boot
+- JWT (Bearer Token Authentication)
+
 ## Architecture overview
 
 The React/Vite frontend calls the Spring Boot REST API using Axios and Bearer JWT authentication. Match events stream through a native WebSocket endpoint. PostgreSQL is the durable source of truth. Redis Pub/Sub distributes application events to WebSocket-serving backend instances. RabbitMQ handles asynchronous processing so AI generation and notification work do not block live scoring.
