@@ -18,6 +18,7 @@ public class WebSocketConfig implements WebSocketConfigurer {
     public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
         registry
                 .addHandler(ballWebSocketHandler, "/ws")
-                .setAllowedOriginPatterns("*");
+                .setAllowedOriginPatterns("http://localhost:5173",
+                        "https://krikbuzz-frontend-one.vercel.app");
     }
 }
