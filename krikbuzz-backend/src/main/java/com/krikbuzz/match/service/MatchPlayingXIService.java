@@ -26,6 +26,47 @@ public class MatchPlayingXIService {
     private final TeamRepository teamRepository;
     private final PlayerRepository playerRepository;
 
+    @Transactional(readOnly = true)
+    public List<MatchPlayingXIResponse> getPlayingXI(
+            UUID matchId,
+            UUID teamId
+    ) {
+
+        // 1. Verify match exists
+        Match match = matchRepository.findById(matchId)
+                .orElseThrow(() ->
+                        new IllegalArgumentException("Match not found"));
+
+        // 2. Verify team exists
+        Team team = teamRepository.findById(teamId)
+                .orElseThrow(() ->
+                        new IllegalArgumentException("Team not found"));
+
+        // 3. Verify team belongs to this match
+        boolean isMatchTeam =
+                team.getId().equals(match.getTeam1().getId()) ||
+                        team.getId().equals(match.getTeam2().getId());
+
+        if (!isMatchTeam) {
+            throw new IllegalArgumentException(
+                    "This team is not part of this match"
+            );
+        }
+
+        // 4. Fetch Playing XI ordered by batting order
+        List<MatchPlayingXI> playingXIList =
+                playingXIRepository
+                        .findByMatch_IdAndTeam_IdOrderByBattingOrderAsc(
+                                matchId,
+                                teamId
+                        );
+
+        // 5. Convert entities to response DTOs
+        return playingXIList.stream()
+                .map(this::mapToResponse)
+                .toList();
+    }
+
     @Transactional
     public List<MatchPlayingXIResponse> selectPlayingXI(
             UUID matchId,

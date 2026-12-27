@@ -25,6 +25,8 @@ public record CreateMatchRequest(
 
         @NotNull(message = "Total overs is required")
         @Min(value = 1, message = "Total overs must be at least 1")
-        Integer totalOvers
+        Integer totalOvers,
+
+        boolean autoStartEnabled
 
 ) {}

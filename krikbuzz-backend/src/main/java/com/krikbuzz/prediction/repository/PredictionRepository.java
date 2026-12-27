@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public interface PredictionRepository extends JpaRepository<Prediction, UUID> {
@@ -31,4 +32,11 @@ public interface PredictionRepository extends JpaRepository<Prediction, UUID> {
             ORDER BY SUM(p.points) DESC
             """)
     List<Object[]> findLeaderboardByMatchId(@Param("matchId") UUID matchId);
+
+    Optional<Prediction> findByUser_IdAndMatch_IdAndInningsAndOverNumber(
+            UUID userId,
+            UUID matchId,
+            Integer innings,
+            Integer overNumber
+    );
 }

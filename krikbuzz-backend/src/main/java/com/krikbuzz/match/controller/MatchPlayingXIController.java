@@ -41,4 +41,24 @@ public class MatchPlayingXIController {
 
         );
     }
+
+    @GetMapping("/{teamId}")
+    public ResponseEntity<ApiResponse<List<MatchPlayingXIResponse>>> getPlayingXI(
+            @PathVariable UUID matchId,
+            @PathVariable UUID teamId
+    ) {
+
+        List<MatchPlayingXIResponse> response =
+                playingXIService.getPlayingXI(matchId, teamId);
+
+        return ResponseEntity.ok(
+                ApiResponse.<List<MatchPlayingXIResponse>>builder()
+                        .message("Playing XI retrieved successfully")
+                        .status(HttpStatus.OK.toString())
+                        .data(response)
+                        .timestamp(LocalDateTime.now())
+                        .success(true)
+                        .build()
+        );
+    }
 }

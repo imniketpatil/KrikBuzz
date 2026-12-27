@@ -87,11 +87,15 @@ public class SecurityConfig {
                         // FAN and ADMIN: authentication profile
                         .requestMatchers("/api/auth/me")
                         .hasAnyRole("FAN", "ADMIN")
+                        .requestMatchers("/api/notifications/**")
+                        .hasAnyRole("FAN", "ADMIN")
 
                         // FAN and ADMIN: read operations
                         .requestMatchers(
                                 HttpMethod.GET,
+                                "/api/matches/*/playing-xi/*",
                                 "/api/matches",
+                                "/api/matches/**",
                                 "/api/matches/*/result",
                                 "/api/matches/*/summary",
                                 "/api/players",
@@ -101,6 +105,7 @@ public class SecurityConfig {
                                 "/api/matches/*/predictions/leaderboard",
                                 "/api/matches/*/simulation/status"
                         ).hasAnyRole("FAN", "ADMIN")
+
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/matches/*/innings-summaries"
@@ -108,7 +113,9 @@ public class SecurityConfig {
                         // FAN and ADMIN: interactive features
                         .requestMatchers(
                                 HttpMethod.POST,
+
                                 "/api/matches/*/chat",
+                                "/api/matches/*/chat**",
                                 "/api/matches/*/ask",
                                 "/api/matches/*/predictions"
                         ).hasAnyRole("FAN", "ADMIN")

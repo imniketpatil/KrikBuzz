@@ -6,6 +6,7 @@ import com.krikbuzz.common.exceptions.BadRequestException;
 import com.krikbuzz.match.dto.*;
 import com.krikbuzz.match.entity.Match;
 import com.krikbuzz.match.entity.MatchPlayingXI;
+import com.krikbuzz.match.event.MatchStartedEvent;
 import com.krikbuzz.match.repository.BallRepository;
 import com.krikbuzz.match.repository.MatchPlayingXIRepository;
 import com.krikbuzz.match.repository.MatchRepository;
@@ -15,6 +16,7 @@ import com.krikbuzz.team.repository.TeamRepository;
 import lombok.RequiredArgsConstructor;
 
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.domain.Page;
@@ -39,6 +41,7 @@ public class MatchService {
     private final MatchPlayingXIRepository playingXIRepository;
     private final MatchStatePersistenceService matchStatePersistenceService;
     private final BallRepository ballRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Transactional
     public Match createMatch(CreateMatchRequest request) {
@@ -203,7 +206,14 @@ public class MatchService {
         match.setStatus(MatchStatus.LIVE);
         match.setStartedAt(LocalDateTime.now());
 
-        return matchRepository.save(match);
+        Match savedMatch = matchRepository.save(match);
+
+// Publish event after match initialization
+        eventPublisher.publishEvent(
+                new MatchStartedEvent(matchId)
+        );
+
+        return savedMatch;
     }
 
     @Transactional(readOnly = true)
@@ -351,10 +361,23 @@ public class MatchService {
                 .map(Match::getId)
                 .toList();
 
+        // Fetch latest ball sequence for all matches
+        List<Object[]> sequenceStats =
+                ballRepository.getLatestBallSequences(matchIds);
+
+        Map<UUID, Long> latestSeqByMatch = new HashMap<>();
+
+        for (Object[] row : sequenceStats) {
+            UUID matchId = (UUID) row[0];
+            Long lastBallSeq = ((Number) row[1]).longValue();
+
+            latestSeqByMatch.put(matchId, lastBallSeq);
+        }
+
         // 3. Handle empty page
         if (matchIds.isEmpty()) {
             return matches.map(match ->
-                    mapToMatchResponse(match, List.of())
+                    mapToMatchResponse(match, 0L, List.of())
             );
         }
 
@@ -426,6 +449,7 @@ public class MatchService {
         return matches.map(match ->
                 mapToMatchResponse(
                         match,
+                        latestSeqByMatch.getOrDefault(match.getId(), 0L),
                         inningsByMatch.getOrDefault(
                                 match.getId(),
                                 List.of()
@@ -436,6 +460,7 @@ public class MatchService {
 
     private MatchResponseDto mapToMatchResponse(
             Match match,
+            Long lastBallSeq,
             List<MatchSummaryResponse.InningsSummary> innings
     ) {
         return new MatchResponseDto(
@@ -446,11 +471,89 @@ public class MatchService {
                 match.getStatus(),
                 match.getScheduledAt(),
                 match.getTotalOvers(),
+                match.isAutoStartEnabled(), // NEW
+
+                // Toss information
+                match.getTossWinner() != null
+                        ? match.getTossWinner().getId()
+                        : null,
+
+                match.getTossWinner() != null
+                        ? match.getTossWinner().getName()
+                        : null,
+
+                match.getTossDecision(),
+
+                match.getBattingFirst() != null
+                        ? match.getBattingFirst().getName()
+                        : null,
+
+                match.getBowlingFirst() != null
+                        ? match.getBowlingFirst().getName()
+                        : null,
+
                 match.getWinningTeam() != null
                         ? match.getWinningTeam().getName()
                         : null,
+
                 match.getResultDescription(),
+                lastBallSeq,
                 innings
         );
     }
+    @Transactional(readOnly = true)
+    public MatchResponseDto getMatchById(UUID matchId) {
+
+        Match match = matchRepository.findById(matchId)
+                .orElseThrow(() ->
+                        new RuntimeException("Match not found")
+                );
+
+        // Get the latest ball sequence
+        Long lastBallSeq = ballRepository
+                .findTopByMatch_IdOrderBySeqDesc(matchId)
+                .map(ball -> ball.getSeq())
+                .orElse(0L);
+
+        // Reuse the existing innings statistics query
+        List<Object[]> inningsStats =
+                ballRepository.getInningsStatisticsForMatches(List.of(matchId));
+
+        List<MatchSummaryResponse.InningsSummary> innings =
+                new ArrayList<>();
+
+        for (Object[] row : inningsStats) {
+
+            int inningsNumber = ((Number) row[1]).intValue();
+            int runs = ((Number) row[2]).intValue();
+            int wickets = ((Number) row[3]).intValue();
+            int legalBalls = ((Number) row[4]).intValue();
+
+            Team battingTeam = inningsNumber == 1
+                    ? match.getBattingFirst()
+                    : match.getBowlingFirst();
+
+            String overs = (legalBalls / 6)
+                    + "." + (legalBalls % 6);
+
+            double runRate = legalBalls == 0
+                    ? 0.0
+                    : (runs * 6.0) / legalBalls;
+
+            innings.add(
+                    new MatchSummaryResponse.InningsSummary(
+                            inningsNumber,
+                            battingTeam != null ? battingTeam.getName() : null,
+                            runs,
+                            wickets,
+                            overs,
+                            Math.round(runRate * 100.0) / 100.0
+                    )
+            );
+        }
+
+        return mapToMatchResponse(match, lastBallSeq, innings);
+    }
+
+
 }

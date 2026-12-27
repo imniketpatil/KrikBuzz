@@ -12,6 +12,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -24,6 +25,11 @@ public interface MatchRepository extends JpaRepository<Match, UUID> {
     Page<Match> findAllByStatus(MatchStatus status, Pageable pageable);
 
     List<Match> findAllByOrderByScheduledAtAsc();
+
+    List<Match> findByStatusAndScheduledAtLessThanEqual(
+            MatchStatus status,
+            LocalDateTime scheduledAt
+    );
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT m FROM Match m WHERE m.id = :matchId")

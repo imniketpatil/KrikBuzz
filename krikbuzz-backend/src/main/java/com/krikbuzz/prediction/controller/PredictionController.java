@@ -1,9 +1,11 @@
+
 package com.krikbuzz.prediction.controller;
 
 import com.krikbuzz.auth.security.CustomUserDetails;
 import com.krikbuzz.prediction.dto.LeaderboardEntry;
 import com.krikbuzz.prediction.dto.PredictionRequest;
 import com.krikbuzz.prediction.dto.PredictionResponse;
+import com.krikbuzz.prediction.dto.PredictionStatusResponse;
 import com.krikbuzz.prediction.service.PredictionLeaderboardService;
 import com.krikbuzz.prediction.service.PredictionService;
 
@@ -46,6 +48,23 @@ public class PredictionController {
                 matchId,
                 userDetails.getUserId(),
                 request
+        );
+    }
+
+    @GetMapping("/status")
+    public ResponseEntity<PredictionStatusResponse> getPredictionStatus(
+            @PathVariable UUID matchId,
+            @RequestParam Integer innings,
+            @RequestParam Integer over,
+            @AuthenticationPrincipal CustomUserDetails userDetails
+    ) {
+        return ResponseEntity.ok(
+                predictionService.getPredictionStatus(
+                        matchId,
+                        userDetails.getUserId(),
+                        innings,
+                        over
+                )
         );
     }
 }

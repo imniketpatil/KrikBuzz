@@ -32,17 +32,22 @@ public class WicketNotificationConsumer {
                 + event.ballNumber();
 
         for (var subscription : subscriptions) {
-
             try {
-                pushNotificationService.sendToToken(
+                String messageId = pushNotificationService.sendToToken(
                         subscription.getFcmToken(),
                         title,
                         body
                 );
 
+                log.info(
+                        "FCM notification sent successfully. Subscription: {}, Message ID: {}",
+                        subscription.getId(),
+                        messageId
+                );
+
             } catch (Exception e) {
                 log.error(
-                        "Failed to send wicket notification to subscription: {}",
+                        "Failed to send wicket notification. Subscription: {}",
                         subscription.getId(),
                         e
                 );

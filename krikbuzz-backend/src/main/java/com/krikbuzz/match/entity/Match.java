@@ -84,6 +84,9 @@ public class Match {
 
     private Integer winningMargin;
 
+    @Column(name = "auto_start_enabled", nullable = false)
+    private boolean autoStartEnabled = false;
+
     private String resultDescription;
 
     private LocalDateTime startedAt;

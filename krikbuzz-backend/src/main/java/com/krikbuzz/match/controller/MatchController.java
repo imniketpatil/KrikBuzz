@@ -43,6 +43,16 @@ public class MatchController {
         );
     }
 
+    @GetMapping("/{matchId}")
+    @PreAuthorize("hasAnyRole('FAN', 'ADMIN')")
+    public ResponseEntity<MatchResponseDto> getMatchById(
+            @PathVariable UUID matchId
+    ) {
+        return ResponseEntity.ok(
+                matchService.getMatchById(matchId)
+        );
+    }
+
     @PostMapping
     public ResponseEntity<Match> createMatch(
             @Valid @RequestBody CreateMatchRequest request

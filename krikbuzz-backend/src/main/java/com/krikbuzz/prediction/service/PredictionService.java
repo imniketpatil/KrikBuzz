@@ -1,7 +1,9 @@
+
 package com.krikbuzz.prediction.service;
 
 import com.krikbuzz.auth.entity.User;
 import com.krikbuzz.auth.repository.UserRepository;
+import com.krikbuzz.common.enums.MatchStatus;
 import com.krikbuzz.match.entity.Match;
 import com.krikbuzz.match.repository.MatchRepository;
 import com.krikbuzz.match.repository.BallRepository;
@@ -9,6 +11,7 @@ import com.krikbuzz.match.service.MatchState;
 import com.krikbuzz.match.service.MatchStateManager;
 import com.krikbuzz.prediction.dto.PredictionRequest;
 import com.krikbuzz.prediction.dto.PredictionResponse;
+import com.krikbuzz.prediction.dto.PredictionStatusResponse;
 import com.krikbuzz.prediction.entity.Prediction;
 import com.krikbuzz.prediction.entity.PredictionBucket;
 import com.krikbuzz.prediction.repository.PredictionRepository;
@@ -28,6 +31,86 @@ public class PredictionService {
     private final BallRepository ballRepository;
     private final MatchStateManager matchStateManager;
 
+    // Get prediction status for a selected innings and over
+    @Transactional(readOnly = true)
+    public PredictionStatusResponse getPredictionStatus(
+            UUID matchId,
+            UUID userId,
+            Integer requestedInnings,
+            Integer requestedOver
+    ) {
+
+        Match match = matchRepository.findById(matchId)
+                .orElseThrow(() ->
+                        new IllegalArgumentException("Match not found")
+                );
+
+        if (match.getStatus() != MatchStatus.LIVE) {
+            return new PredictionStatusResponse(
+                    null, null, false, false, null
+            );
+        }
+
+        MatchState state = matchStateManager.getMatchState(matchId);
+
+        int innings = state.getInnings();
+        int currentOver = state.getCurrentOver() + 1;
+
+        // Only allow predictions for the active innings
+        if (!requestedInnings.equals(innings)) {
+            throw new IllegalArgumentException(
+                    "Predictions are only allowed for the active innings"
+            );
+        }
+
+        // Validate selected future over
+        if (requestedOver < currentOver ||
+                requestedOver > state.getTotalOvers()) {
+            throw new IllegalArgumentException(
+                    "Invalid prediction over"
+            );
+        }
+
+        int over = requestedOver;
+
+        // Check whether the selected over has already started
+        boolean overStarted = ballRepository
+                .countByMatchIdAndInningsAndOverNumber(
+                        matchId,
+                        innings,
+                        over
+                ) > 0;
+
+        // Check whether the user already predicted for this over
+        var existingPrediction =
+                predictionRepository
+                        .findByUser_IdAndMatch_IdAndInningsAndOverNumber(
+                                userId,
+                                matchId,
+                                innings,
+                                over
+                        );
+
+        boolean alreadyPredicted = existingPrediction.isPresent();
+
+        boolean predictionOpen =
+                !overStarted
+                        && !alreadyPredicted
+                        && state.getLegalBalls() < state.getTotalOvers() * 6
+                        && state.getWickets() < 10;
+
+        return new PredictionStatusResponse(
+                innings,
+                over,
+                predictionOpen,
+                alreadyPredicted,
+                existingPrediction
+                        .map(p -> p.getBucket().name())
+                        .orElse(null)
+        );
+    }
+
+    // Submit prediction
     @Transactional
     public PredictionResponse submitPrediction(
             UUID matchId,
@@ -45,7 +128,7 @@ public class PredictionService {
                         new IllegalArgumentException("User not found")
                 );
 
-        if (match.getStatus() != com.krikbuzz.common.enums.MatchStatus.LIVE) {
+        if (match.getStatus() != MatchStatus.LIVE) {
             throw new IllegalArgumentException("Match is not live");
         }
 
@@ -57,10 +140,15 @@ public class PredictionService {
 
         int currentOver = state.getCurrentOver() + 1;
 
-        if (request.over() != currentOver) {
+        // Allow predictions for future overs only
+        if (request.over() < currentOver) {
             throw new IllegalArgumentException(
-                    "Predictions are only allowed for the upcoming over"
+                    "Cannot predict an over that has already started or completed"
             );
+        }
+
+        if (request.over() > state.getTotalOvers()) {
+            throw new IllegalArgumentException("Invalid over number");
         }
 
         long existingBalls = ballRepository

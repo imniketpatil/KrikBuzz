@@ -4,6 +4,7 @@ import com.krikbuzz.auth.security.CustomUserDetails;
 import com.krikbuzz.chat.dto.ChatRequest;
 import com.krikbuzz.chat.dto.ChatResponse;
 import com.krikbuzz.chat.service.ChatService;
+import com.krikbuzz.match.dto.MatchPageResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -34,4 +35,17 @@ public class ChatController {
 
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
+
+
+    @GetMapping("/chat")
+    public ResponseEntity<MatchPageResponse<ChatResponse>> getChatHistory(
+            @PathVariable UUID matchId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "30") int size
+    ) {
+        return ResponseEntity.ok(
+                chatService.getChatHistory(matchId, page, size)
+        );
+    }
+
 }

@@ -227,4 +227,16 @@ public interface BallRepository extends JpaRepository<Ball, UUID> {
     List<Object[]> getInningsStatisticsForMatches(
             @Param("matchIds") Collection<UUID> matchIds
     );
+
+    @Query("""
+        SELECT
+            b.match.id,
+            MAX(b.seq)
+        FROM Ball b
+        WHERE b.match.id IN :matchIds
+        GROUP BY b.match.id
+        """)
+    List<Object[]> getLatestBallSequences(
+            @Param("matchIds") Collection<UUID> matchIds
+    );
 }

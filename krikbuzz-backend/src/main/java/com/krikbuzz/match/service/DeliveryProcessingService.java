@@ -3,6 +3,7 @@ package com.krikbuzz.match.service;
 
 import com.krikbuzz.ai.event.InningsCompletedEvent;
 import com.krikbuzz.common.enums.MatchStatus;
+import com.krikbuzz.common.enums.SimulationStatus;
 import com.krikbuzz.match.dto.DeliveryRequest;
 import com.krikbuzz.match.dto.DeliveryResponse;
 import com.krikbuzz.match.entity.Ball;
@@ -40,12 +41,30 @@ public class DeliveryProcessingService {
     private final ApplicationEventPublisher eventPublisher;
     private final PredictionScoringService predictionScoringService;
 
+    // Manual delivery entry
     @Transactional
     public DeliveryResponse processDelivery(
             UUID matchId,
             DeliveryRequest request
     ) {
+        return processDeliveryInternal(matchId, request, false);
+    }
 
+    // Simulator-generated delivery
+    @Transactional
+    public DeliveryResponse processSimulatedDelivery(
+            UUID matchId,
+            DeliveryRequest request
+    ) {
+        return processDeliveryInternal(matchId, request, true);
+    }
+
+    // Shared delivery-processing logic
+    private DeliveryResponse processDeliveryInternal(
+            UUID matchId,
+            DeliveryRequest request,
+            boolean fromSimulator
+    ) {
         // 1. Acquire database lock and fetch match
         Match match = matchRepository.findByIdForUpdate(matchId)
                 .orElseThrow(() ->
@@ -56,6 +75,15 @@ public class DeliveryProcessingService {
         if (match.getStatus() != MatchStatus.LIVE) {
             throw new IllegalStateException(
                     "Cannot process delivery. Match is not LIVE."
+            );
+        }
+
+        // 3. Prevent manual deliveries while simulator is running
+        if (!fromSimulator &&
+                match.getSimulationStatus() == SimulationStatus.RUNNING) {
+
+            throw new IllegalStateException(
+                    "Manual delivery is disabled while simulation is running."
             );
         }
 

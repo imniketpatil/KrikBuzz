@@ -17,8 +17,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
 import java.util.UUID;
+import com.krikbuzz.match.dto.MatchPageResponse;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 
+import java.util.ArrayList;
+import java.util.Collections;
 @Service
 @RequiredArgsConstructor
 public class ChatService {
@@ -29,6 +36,58 @@ public class ChatService {
     private final ChatRateLimiter chatRateLimiter;
     private final ChatModerationService chatModerationService;
     private final ApplicationEventPublisher eventPublisher;
+
+
+    @Transactional(readOnly = true)
+    public MatchPageResponse<ChatResponse> getChatHistory(
+            UUID matchId,
+            int page,
+            int size
+    ) {
+        if (page < 0) {
+            throw new IllegalArgumentException("Page cannot be negative");
+        }
+
+        if (size < 1 || size > 50) {
+            throw new IllegalArgumentException(
+                    "Page size must be between 1 and 50"
+            );
+        }
+
+        matchRepository.findById(matchId)
+                .orElseThrow(() ->
+                        new IllegalArgumentException("Match not found")
+                );
+
+        Page<ChatMessage> messages =
+                chatMessageRepository.findByMatch_IdOrderByCreatedAtDesc(
+                        matchId,
+                        PageRequest.of(page, size)
+                );
+
+        List<ChatResponse> responses = messages.getContent()
+                .stream()
+                .map(message -> new ChatResponse(
+                        message.getId(),
+                        message.getUser().getId(),
+                        message.getUser().getName(),
+                        message.getMatch().getId(),
+                        message.getText(),
+                        message.getCreatedAt()
+                ))
+                .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+
+        Collections.reverse(responses);
+
+        Page<ChatResponse> chronologicalPage = new PageImpl<>(
+                responses,
+                messages.getPageable(),
+                messages.getTotalElements()
+        );
+
+        return MatchPageResponse.from(chronologicalPage);
+    }
+
 
     @Transactional
     public ChatResponse sendMessage(
